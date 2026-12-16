@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "FB Text & Comment Replacer",
+  "version": "1.2",
+  "description": "Replace whole comments/posts for specific Facebook profiles or replace words globally.",
+  "permissions": ["storage", "contextMenus"],
+  "host_permissions": ["*://*.facebook.com/*"],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "fb-text-replacer@local.dev",
+      "strict_min_version": "140.0"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.facebook.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
