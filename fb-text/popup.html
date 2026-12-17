@@ -30,12 +30,22 @@
   <div id="profileList" style="margin-top: 8px;"></div>
 
   <h4>Word Replacements (All Users, Posts & Comments)</h4>
+  <p class="hint">Matching is case-insensitive.</p>
   <div class="row">
     <input type="text" id="wordFind" placeholder="Find word..." />
     <input type="text" id="wordReplace" placeholder="Replace with..." />
   </div>
   <button id="addWordBtn">Add Word Rule</button>
   <div id="wordList" style="margin-top: 8px;"></div>
+
+  <h4>Dictionary Import / Export</h4>
+  <p class="hint">Export or import all rules (profiles + words) as JSON.</p>
+  <div class="row">
+    <button id="exportBtn" type="button">Export</button>
+    <button id="importBtn" type="button">Import</button>
+    <input type="file" id="importFile" accept=".json,application/json" style="display:none" />
+  </div>
+  <p id="ioStatus" class="hint" style="min-height: 14px; margin-top: 6px;"></p>
 
   <script src="popup.js"></script>
 </body>

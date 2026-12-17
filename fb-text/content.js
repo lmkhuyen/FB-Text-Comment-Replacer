@@ -6,28 +6,96 @@ let config = {
   wordRules: []     // [{ find: "...", replace: "..." }]
 };
 
+function normalizeConfig(raw) {
+  const next = { enabled: true, profileRules: [], wordRules: [] };
+  if (!raw || typeof raw !== "object") return next;
+  if (typeof raw.enabled === "boolean") next.enabled = raw.enabled;
+
+  if (Array.isArray(raw.profileRules)) {
+    const seen = new Set();
+    for (const r of raw.profileRules) {
+      if (!r || typeof r !== "object") continue;
+      const targetUrl = typeof r.targetUrl === "string" ? r.targetUrl.trim() : "";
+      const replacement = typeof r.replacement === "string" ? r.replacement : "";
+      if (!targetUrl) continue;
+      const key = normalizeFbProfileUrl(targetUrl) || targetUrl.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      next.profileRules.push({ targetUrl, replacement });
+    }
+  }
+
+  if (Array.isArray(raw.wordRules)) {
+    const seen = new Set();
+    for (const r of raw.wordRules) {
+      if (!r || typeof r !== "object") continue;
+      const find = typeof r.find === "string" ? r.find.trim() : "";
+      const replace = typeof r.replace === "string" ? r.replace : "";
+      if (!find) continue;
+      const key = find.toLowerCase(); // case-insensitive dictionary
+      if (seen.has(key)) continue;
+      seen.add(key);
+      next.wordRules.push({ find, replace });
+    }
+  }
+
+  return next;
+}
+
 function storageGet(key) {
   return new Promise((resolve) => {
+    const done = (val) => resolve(val && typeof val === "object" ? val : {});
     try {
-      const maybePromise = extApi.storage.local.get(key, (res) => resolve(res || {}));
+      const api = extApi?.storage?.local;
+      if (!api || typeof api.get !== "function") return done({});
+
+      if (typeof browser !== "undefined" && browser?.storage?.local?.get) {
+        browser.storage.local.get(key).then(done).catch(() => done({}));
+        return;
+      }
+
+      let settled = false;
+      const finish = (res) => {
+        if (settled) return;
+        settled = true;
+        try { void extApi?.runtime?.lastError; } catch {}
+        done(res);
+      };
+      const maybePromise = api.get(key, finish);
       if (maybePromise && typeof maybePromise.then === "function") {
-        maybePromise.then((res) => resolve(res || {})).catch(() => resolve({}));
+        maybePromise.then(finish).catch(() => finish({}));
       }
     } catch {
-      resolve({});
+      done({});
     }
   });
 }
 
 function storageSet(obj) {
   return new Promise((resolve) => {
+    const done = () => resolve();
     try {
-      const maybePromise = extApi.storage.local.set(obj, () => resolve());
+      const api = extApi?.storage?.local;
+      if (!api || typeof api.set !== "function") return done();
+
+      if (typeof browser !== "undefined" && browser?.storage?.local?.set) {
+        browser.storage.local.set(obj).then(done).catch(() => done());
+        return;
+      }
+
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        try { void extApi?.runtime?.lastError; } catch {}
+        done();
+      };
+      const maybePromise = api.set(obj, finish);
       if (maybePromise && typeof maybePromise.then === "function") {
-        maybePromise.then(() => resolve()).catch(() => resolve());
+        maybePromise.then(finish).catch(() => finish());
       }
     } catch {
-      resolve();
+      done();
     }
   });
 }
@@ -148,8 +216,9 @@ function replaceWordsInElement(element, wordRules) {
       if (!rule.find) continue;
       const escaped = rule.find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const regex = new RegExp(escaped, "gi");
-      if (regex.test(text)) {
-        text = text.replace(regex, rule.replace ?? "");
+      const next = text.replace(regex, rule.replace ?? "");
+      if (next !== text) {
+        text = next;
         modified = true;
       }
     }
@@ -294,7 +363,7 @@ const observer = new MutationObserver(() => {
 async function init() {
   const result = await storageGet(["fbReplacerConfig"]);
   if (result.fbReplacerConfig) {
-    config = { ...config, ...result.fbReplacerConfig };
+    config = normalizeConfig({ ...config, ...result.fbReplacerConfig });
   }
   if (config.enabled) {
     scanPage();
@@ -307,7 +376,7 @@ async function init() {
 if (extApi.storage?.onChanged) {
   extApi.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.fbReplacerConfig) {
-      config = { ...config, ...changes.fbReplacerConfig.newValue };
+      config = normalizeConfig({ ...config, ...changes.fbReplacerConfig.newValue });
       restoreAllBlocks();
       if (config.enabled) {
         scanPage();
